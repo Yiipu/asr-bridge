@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 
 
 class DoubaoASRError(RuntimeError):
-    """Raised when Doubao ASR returns an error or no usable transcript."""
+    """Raised when Doubao ASR returns an error or the task fails."""
 
 
 @dataclass
@@ -201,7 +201,7 @@ class DoubaoASRClient:
         if text is not None:
             return str(text).strip()
 
-        raise DoubaoASRError(f"Doubao ASR result did not contain transcript text: {data}")
+        return ""
 
     def _response_detail(self, response: httpx.Response | None) -> str:
         if response is None:

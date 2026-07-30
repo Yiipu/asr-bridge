@@ -341,7 +341,7 @@ class DashScopeFunASRClient:
         ]
         text = "\n".join(texts).strip()
         if not text:
-            raise DashScopeError(f"DashScope result did not contain transcript text: {data}")
+            return ""
         return text
 
     def _json_or_error(self, response: httpx.Response) -> dict[str, Any]:
@@ -359,7 +359,7 @@ class DashScopeFunASRClient:
             raise DashScopeError(f"DashScope error {code}: {message}")
         return data
 
-    def _extract_transcription_url(self, output: dict[str, Any]) -> str:
+    def _extract_transcription_url(self, output: dict[str, Any]) -> str | None:
         results = output.get("results") or []
         for result in results:
             result_status = result.get("subtask_status") or result.get("status")
@@ -368,7 +368,7 @@ class DashScopeFunASRClient:
             url = result.get("transcription_url")
             if url:
                 return str(url)
-        raise DashScopeError(f"DashScope succeeded without transcription_url: {output}")
+        return None
 
     def _is_no_words_response(self, data: dict[str, Any]) -> bool:
         output = data.get("output") or {}

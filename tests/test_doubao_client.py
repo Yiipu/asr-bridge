@@ -244,3 +244,41 @@ async def test_transcribe_raises_on_failed_doubao_status() -> None:
             language_hints=None,
             vocabulary_id=None,
         )
+
+
+@pytest.mark.anyio("asyncio")
+async def test_transcribe_returns_empty_text_for_silent_audio() -> None:
+    """Silent audio yields a completed task with no text fields; should return "" not raise (like Whisper)."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/v3/auc/bigmodel/submit":
+            return httpx.Response(200, headers={"X-Api-Status-Code": "20000000"})
+
+        if request.url.path == "/api/v3/auc/bigmodel/query":
+            return httpx.Response(
+                200,
+                headers={"X-Api-Status-Code": "20000000", "X-Api-Message": "OK"},
+                json={"result": {}},
+            )
+
+        return httpx.Response(404)
+
+    http_client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    client = DoubaoASRClient(
+        app_id="test-app-id",
+        access_token="test-access-token",
+        http_client=http_client,
+        poll_interval_seconds=0,
+    )
+
+    text = await client.transcribe(
+        audio_bytes=b"RIFFdemo-audio",
+        mime_type="audio/wav",
+        filename="speech.wav",
+        model="doubao-asr",
+        language=None,
+        language_hints=None,
+        vocabulary_id=None,
+    )
+
+    assert text == ""

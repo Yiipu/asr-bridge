@@ -241,7 +241,99 @@ async def test_transcribe_returns_empty_text_when_dashscope_detects_no_words() -
 
 
 @pytest.mark.anyio("asyncio")
-async def test_transcribe_prefers_language_hints_over_openai_language() -> None:
+async def test_transcribe_returns_empty_text_when_dashscope_succeeds_without_transcription_url() -> None:
+    """Silent audio may yield SUCCEEDED with no transcription_url; should return "" not raise."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/v1/services/audio/asr/transcription":
+            return httpx.Response(
+                200,
+                json={"output": {"task_id": "task-123", "task_status": "PENDING"}},
+            )
+
+        if request.url.path == "/api/v1/tasks/task-123":
+            return httpx.Response(
+                200,
+                json={
+                    "output": {
+                        "task_status": "SUCCEEDED",
+                        "results": [],
+                    }
+                },
+            )
+
+        return httpx.Response(404)
+
+    http_client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    client = DashScopeFunASRClient(
+        api_key="test-key",
+        http_client=http_client,
+        poll_interval_seconds=0,
+    )
+
+    text = await client.transcribe(
+        audio_bytes=b"RIFFdemo-audio",
+        mime_type="audio/wav",
+        filename="speech.wav",
+        model="fun-asr",
+        language=None,
+        language_hints=None,
+        vocabulary_id=None,
+    )
+
+    assert text == ""
+
+
+@pytest.mark.anyio("asyncio")
+async def test_transcribe_returns_empty_text_when_dashscope_transcript_has_no_text() -> None:
+    """Transcript JSON present but with empty/missing text fields should yield "" not 502."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/v1/services/audio/asr/transcription":
+            return httpx.Response(
+                200,
+                json={"output": {"task_id": "task-123", "task_status": "PENDING"}},
+            )
+
+        if request.url.path == "/api/v1/tasks/task-123":
+            return httpx.Response(
+                200,
+                json={
+                    "output": {
+                        "task_status": "SUCCEEDED",
+                        "results": [
+                            {
+                                "subtask_status": "SUCCEEDED",
+                                "transcription_url": "https://example.test/result.json",
+                            }
+                        ],
+                    }
+                },
+            )
+
+        if str(request.url) == "https://example.test/result.json":
+            return httpx.Response(200, json={"transcripts": [{"text": ""}]})
+
+        return httpx.Response(404)
+
+    http_client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    client = DashScopeFunASRClient(
+        api_key="test-key",
+        http_client=http_client,
+        poll_interval_seconds=0,
+    )
+
+    text = await client.transcribe(
+        audio_bytes=b"RIFFdemo-audio",
+        mime_type="audio/wav",
+        filename="speech.wav",
+        model="fun-asr",
+        language=None,
+        language_hints=None,
+        vocabulary_id=None,
+    )
+
+    assert text == ""
     submitted_language_hints: list[list[str]] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
